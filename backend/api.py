@@ -21,6 +21,10 @@ app.add_middleware(
 # Global variable to hold the model
 model = None
 
+# Prompt template
+PROMPT_PATH = Path(__file__).resolve().parent / "prompt.txt"
+PROMPT_TEMPLATE = PROMPT_PATH.read_text(encoding="utf-8")
+
 # Create logs directory
 LOGS_DIR = Path("logs")
 LOGS_DIR.mkdir(exist_ok=True)
@@ -114,16 +118,7 @@ async def chat(request: ChatRequest):
         raise HTTPException(status_code=400, detail="Message cannot be empty")
 
     # Craft a prompt for Dutch language learning
-    prompt = f"""You are a friendly Dutch language teacher. A student wrote in Dutch: "{user_input}"
-
-If there are grammar or vocabulary mistakes, provide:
-1. The corrected version
-2. A brief explanation of the error in Dutch
-3. A friendly response
-
-If it's correct, respond naturally in Dutch and continue the conversation.
-
-Answer in Dutch only:"""
+    prompt = PROMPT_TEMPLATE.format(user_input=user_input)
 
     try:
         # Generate response
