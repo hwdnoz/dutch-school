@@ -23,7 +23,7 @@ from rich.table import Table
 from rich.progress import track
 from dotenv import load_dotenv
 
-from evaluators import LanguageDetector, BasicResponseValidator, GroqLLMJudgeEvaluator
+from evaluators import LanguageDetector, BasicResponseValidator, GroqLLMJudgeEvaluator, OllamaLLMJudgeEvaluator
 
 # Load environment variables from .env file
 load_dotenv()
@@ -46,18 +46,28 @@ class EvaluationRunner:
             BasicResponseValidator(min_length=10)
         ]
 
-        # Add Groq LLM judge evaluator (enabled by default)
+        # Add LLM judge evaluators (both enabled by default)
         if use_llm_judge:
+            # Add Ollama LLM judge (local, free, private)
+            try:
+                ollama_judge = OllamaLLMJudgeEvaluator()
+                self.evaluators.append(ollama_judge)
+                console.print("[green]✓ Ollama LLM Judge evaluator enabled[/green]")
+            except ValueError as e:
+                console.print(f"[yellow]⚠ Ollama LLM Judge not available: {str(e).split('.')[0]}[/yellow]")
+                console.print("[cyan]  Install & run Ollama: https://ollama.ai[/cyan]")
+
+            # Add Groq LLM judge (API-based, fast)
             try:
                 groq_judge = GroqLLMJudgeEvaluator()
                 self.evaluators.append(groq_judge)
                 console.print("[green]✓ Groq LLM Judge evaluator enabled[/green]")
             except ValueError as e:
-                # API key not set - show clear error
-                console.print(f"[red]✗ Groq LLM Judge disabled: {e}[/red]")
-                console.print("[yellow]  Set GROQ_API_KEY to enable (get free key at https://console.groq.com/keys)[/yellow]")
+                console.print(f"[yellow]⚠ Groq LLM Judge not available: {str(e).split('.')[0]}[/yellow]")
+                console.print("[cyan]  Set GROQ_API_KEY (get free key at https://console.groq.com/keys)[/cyan]")
             except ImportError as e:
-                console.print(f"[red]✗ Groq LLM Judge disabled: {e}[/red]")
+                console.print(f"[yellow]⚠ Groq LLM Judge not available: {e}[/yellow]")
+                console.print("[cyan]  Install openai package: pip install openai[/cyan]")
 
     def check_backend_health(self) -> bool:
         """Check if the backend is running and healthy"""
@@ -389,7 +399,7 @@ def main():
     parser.add_argument(
         "--no-llm-judge",
         action="store_true",
-        help="Disable Groq LLM judge evaluator (enabled by default)"
+        help="Disable LLM judge evaluator (tries Ollama first, falls back to Groq)"
     )
 
     args = parser.parse_args()
