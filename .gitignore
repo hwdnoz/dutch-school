@@ -3,3 +3,5 @@ venv/
 .env
 logs/
 .DS_Store
+__pycache__/
+evaluations/results/
