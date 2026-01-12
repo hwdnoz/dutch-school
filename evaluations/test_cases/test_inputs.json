@@ -1,0 +1,124 @@
+[
+  {
+    "id": "greeting_simple",
+    "input": "Hallo, hoe gaat het?",
+    "category": "greeting",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "grammar_error_conjugation",
+    "input": "Ik gaat naar de winkel",
+    "category": "grammar_error",
+    "expected_language": "dutch",
+    "note": "Incorrect conjugation: should be 'ga' not 'gaat'"
+  },
+  {
+    "id": "correct_sentence",
+    "input": "Vandaag is het mooi weer",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "question_about_food",
+    "input": "Wat eet je graag?",
+    "category": "question",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "past_tense",
+    "input": "Gisteren heb ik een boek gelezen",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "grammar_error_article",
+    "input": "Ik wil een appel eten",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "complex_question",
+    "input": "Kun je mij uitleggen hoe de werkwoorden werken?",
+    "category": "question",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "short_response",
+    "input": "Ja",
+    "category": "short",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "introduction",
+    "input": "Mijn naam is Jan en ik leer Nederlands",
+    "category": "introduction",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "future_tense",
+    "input": "Morgen ga ik naar school",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "grammar_error_word_order",
+    "input": "Ik Nederlands leer",
+    "category": "grammar_error",
+    "expected_language": "dutch",
+    "note": "Incorrect word order"
+  },
+  {
+    "id": "polite_request",
+    "input": "Zou je mij kunnen helpen?",
+    "category": "question",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "describing_activity",
+    "input": "Ik hou van fietsen in het park",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "weather_statement",
+    "input": "Het regent vandaag",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "grammar_error_preposition",
+    "input": "Ik kom uit Nederland",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "opinion",
+    "input": "Ik vind dat Nederlands moeilijk is",
+    "category": "opinion",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "negation",
+    "input": "Ik spreek geen Frans",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "casual_chat",
+    "input": "Wat heb je dit weekend gedaan?",
+    "category": "question",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "long_sentence",
+    "input": "Ik ben van plan om volgende maand naar Amsterdam te reizen omdat ik de musea wil bezoeken",
+    "category": "correct",
+    "expected_language": "dutch"
+  },
+  {
+    "id": "clarification",
+    "input": "Kun je dat herhalen?",
+    "category": "question",
+    "expected_language": "dutch"
+  }
+]
