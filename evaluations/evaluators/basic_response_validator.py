@@ -1,10 +1,14 @@
 """Basic response validator for model responses"""
 
-from typing import Dict, List
+from typing import Dict, List, TYPE_CHECKING
 import re
+from .base_evaluator import BaseEvaluator
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 
-class BasicResponseValidator:
+class BasicResponseValidator(BaseEvaluator):
     """
     Evaluator that performs basic validation on model responses.
 
@@ -35,7 +39,8 @@ class BasicResponseValidator:
                 "reason": "empty_response",
                 "length": 0,
                 "has_content": False,
-                "is_error": False
+                "is_error": False,
+                "score_percentage": 0.0
             }
 
         response_clean = response.strip()
@@ -62,7 +67,8 @@ class BasicResponseValidator:
                 "reason": "too_short",
                 "length": length,
                 "has_content": False,
-                "is_error": False
+                "is_error": False,
+                "score_percentage": 0.0
             }
 
         # Response contains error message
@@ -72,7 +78,8 @@ class BasicResponseValidator:
                 "reason": "error_message",
                 "length": length,
                 "has_content": False,
-                "is_error": True
+                "is_error": True,
+                "score_percentage": 0.0
             }
 
         # Response seems valid
@@ -81,8 +88,56 @@ class BasicResponseValidator:
             "reason": "valid_response",
             "length": length,
             "has_content": True,
-            "is_error": False
+            "is_error": False,
+            "score_percentage": 100.0
         }
+
+    def get_score_percentage(self, result: Dict) -> float:
+        """
+        Convert validation result to 0-100 percentage.
+        100% if continues conversation, 0% otherwise.
+
+        Args:
+            result: Result dict from evaluate_single()
+
+        Returns:
+            float: Score as percentage (0-100)
+        """
+        return 100.0 if result.get("continues_conversation", False) else 0.0
+
+    def print_detailed_summary(self, console: "Console", summary: Dict):
+        """Print detailed response validation results"""
+        from rich.table import Table
+
+        # Create table with validation metrics
+        table = Table(show_header=True, header_style="bold magenta")
+        table.add_column("Metric", style="cyan")
+        table.add_column("Count", justify="right")
+        table.add_column("Percentage", justify="right")
+
+        for metric in ["continues_conversation", "fails_to_continue"]:
+            if metric in summary:
+                data = summary[metric]
+                display_name = metric.replace("_", " ").title()
+                table.add_row(
+                    display_name,
+                    str(data["count"]),
+                    f"{data['percentage']:.1f}%"
+                )
+
+        console.print(table)
+
+        # Show failure reasons if any
+        if summary.get("failure_reasons"):
+            console.print("\n  [yellow]Failure Reasons:[/yellow]")
+            for reason, count in summary["failure_reasons"].items():
+                console.print(f"    • {reason}: {count}")
+
+        # Show average response length
+        if "average_response_length" in summary:
+            console.print(f"\n  [blue]Average Response Length: {summary['average_response_length']:.1f} chars[/blue]")
+
+        console.print()
 
     def evaluate_batch(self, responses: List[Dict]) -> Dict:
         """
@@ -120,10 +175,14 @@ class BasicResponseValidator:
         # Calculate average response length
         avg_length = sum(r["length"] for r in results) / total if total > 0 else 0
 
+        # Calculate average percentage
+        avg_percentage = self._calculate_average_percentage(results)
+
         return {
             "evaluator": self.name,
             "total_responses": total,
             "summary": {
+                "average_percentage": avg_percentage,
                 "continues_conversation": {
                     "count": continues_count,
                     "percentage": round(continues_count / total * 100, 2) if total > 0 else 0

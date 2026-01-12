@@ -267,87 +267,17 @@ class EvaluationRunner:
             evaluator_name = eval_result["evaluator"].replace("_", " ").title()
             summary = eval_result["summary"]
 
+            # Print evaluator name
             console.print(f"[bold cyan]{evaluator_name}[/bold cyan]")
 
-            table = Table(show_header=True, header_style="bold magenta")
-            table.add_column("Metric", style="cyan")
-            table.add_column("Count", justify="right")
-            table.add_column("Percentage", justify="right")
+            # Display major score (average percentage)
+            if "average_percentage" in summary:
+                avg_pct = summary["average_percentage"]
+                # Color code: red < 50%, yellow 50-79%, green >= 80%
+                color = "red" if avg_pct < 50 else "yellow" if avg_pct < 80 else "green"
+                console.print(f"[bold {color}]Score: {avg_pct:.1f}%[/bold {color}]\n")
 
-            if "dutch" in summary:
-                # Language detection results
-                for lang in ["dutch", "english", "empty", "unknown", "other"]:
-                    if lang in summary:
-                        data = summary[lang]
-                        table.add_row(
-                            lang.capitalize(),
-                            str(data["count"]),
-                            f"{data['percentage']:.1f}%"
-                        )
-
-            elif "continues_conversation" in summary:
-                # Basic response validator results
-                for metric in ["continues_conversation", "fails_to_continue"]:
-                    if metric in summary:
-                        data = summary[metric]
-                        display_name = metric.replace("_", " ").title()
-                        table.add_row(
-                            display_name,
-                            str(data["count"]),
-                            f"{data['percentage']:.1f}%"
-                        )
-
-                # Show failure reasons if any
-                if summary.get("failure_reasons"):
-                    console.print("\n  [yellow]Failure Reasons:[/yellow]")
-                    for reason, count in summary["failure_reasons"].items():
-                        console.print(f"    • {reason}: {count}")
-
-                # Show average response length
-                if "average_response_length" in summary:
-                    console.print(f"\n  [blue]Average Response Length: {summary['average_response_length']:.1f} chars[/blue]")
-
-            elif "average_scores" in summary:
-                # LLM judge results - create new table with different structure
-                avg_scores = summary["average_scores"]
-
-                # Create a new table specifically for LLM judge scores
-                llm_table = Table(show_header=True, header_style="bold magenta")
-                llm_table.add_column("Dimension", style="cyan")
-                llm_table.add_column("Score (1-5)", justify="right")
-
-                for dimension in ["relevance", "educational", "language", "engagement"]:
-                    if dimension in avg_scores:
-                        score = avg_scores[dimension]
-                        # Color code: red < 3, yellow 3-3.9, green >= 4
-                        color = "red" if score < 3 else "yellow" if score < 4 else "green"
-                        llm_table.add_row(
-                            dimension.capitalize(),
-                            f"[{color}]{score:.2f}[/{color}]"
-                        )
-
-                # Overall score
-                if "overall" in avg_scores:
-                    overall = avg_scores["overall"]
-                    color = "red" if overall < 3 else "yellow" if overall < 4 else "green"
-                    llm_table.add_row(
-                        "[bold]Overall[/bold]",
-                        f"[bold {color}]{overall:.2f}[/bold {color}]"
-                    )
-
-                console.print(llm_table)
-
-                # Show pass rate
-                if "pass_rate" in summary:
-                    pass_rate = summary["pass_rate"]
-                    console.print(f"\n  [green]High Quality (≥4.0): {pass_rate.get('high_quality', 0)}[/green]")
-                    console.print(f"  [yellow]Acceptable (3.0-3.9): {pass_rate.get('acceptable', 0)}[/yellow]")
-                    console.print(f"  [red]Poor (<3.0): {pass_rate.get('poor', 0)}[/red]")
-
-                console.print()
-                continue
-
-            # Check for errors (e.g., if LLM judge failed)
+            # Check for errors
             if "error" in summary:
                 console.print(f"[red]✗ Error: {summary['error']}[/red]")
                 if "failed_count" in summary:
@@ -355,8 +285,12 @@ class EvaluationRunner:
                 console.print()
                 continue
 
-            console.print(table)
-            console.print()
+            # Get the evaluator instance to print detailed summary
+            evaluator = next((e for e in self.evaluators if e.name == eval_result["evaluator"]), None)
+            if evaluator:
+                evaluator.print_detailed_summary(console, summary)
+            else:
+                console.print("[yellow]Warning: Could not find evaluator for detailed summary[/yellow]\n")
 
     def run(self):
         """Run the full evaluation pipeline: generate responses + evaluate"""

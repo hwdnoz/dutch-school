@@ -1,11 +1,15 @@
 """Groq LLM-as-a-judge evaluator"""
 
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, TYPE_CHECKING
 import json
 import os
+from .base_evaluator import BaseEvaluator
+
+if TYPE_CHECKING:
+    from rich.console import Console
 
 
-class GroqLLMJudgeEvaluator:
+class GroqLLMJudgeEvaluator(BaseEvaluator):
     """
     Uses Groq API (Llama 3.1 70B) to evaluate response quality.
 
@@ -68,6 +72,7 @@ class GroqLLMJudgeEvaluator:
                 "language": 0,
                 "engagement": 0,
                 "overall": 0.0,
+                "score_percentage": 0.0,
                 "explanation": "Empty input or response",
                 "error": "empty_input_or_response"
             }
@@ -102,6 +107,7 @@ class GroqLLMJudgeEvaluator:
             ) / 4.0
 
             scores["overall"] = round(overall, 2)
+            scores["score_percentage"] = round((overall / 5.0) * 100, 2)
 
             return scores
 
@@ -112,6 +118,7 @@ class GroqLLMJudgeEvaluator:
                 "language": 0,
                 "engagement": 0,
                 "overall": 0.0,
+                "score_percentage": 0.0,
                 "explanation": f"Failed to parse LLM response: {str(e)}",
                 "error": "json_parse_error",
                 "raw_response": content if 'content' in locals() else None
@@ -123,9 +130,69 @@ class GroqLLMJudgeEvaluator:
                 "language": 0,
                 "engagement": 0,
                 "overall": 0.0,
+                "score_percentage": 0.0,
                 "explanation": f"API error: {str(e)}",
                 "error": "api_error"
             }
+
+    def get_score_percentage(self, result: Dict) -> float:
+        """
+        Convert 1-5 scale overall score to 0-100 percentage.
+
+        Args:
+            result: Result dict from evaluate_single()
+
+        Returns:
+            float: Score as percentage (0-100)
+        """
+        overall = result.get("overall", 0)
+        return round((overall / 5.0) * 100, 2)
+
+    def print_detailed_summary(self, console: "Console", summary: Dict):
+        """Print detailed LLM judge evaluation results"""
+        from rich.table import Table
+
+        avg_scores = summary.get("average_scores", {})
+
+        # Create table with dimension scores
+        table = Table(show_header=True, header_style="bold magenta")
+        table.add_column("Dimension", style="cyan")
+        table.add_column("Score (1-5)", justify="right")
+        table.add_column("Percentage", justify="right")
+
+        for dimension in ["relevance", "educational", "language", "engagement"]:
+            if dimension in avg_scores:
+                score = avg_scores[dimension]
+                percentage = (score / 5.0) * 100
+                # Color code: red < 3, yellow 3-3.9, green >= 4
+                color = "red" if score < 3 else "yellow" if score < 4 else "green"
+                table.add_row(
+                    dimension.capitalize(),
+                    f"[{color}]{score:.2f}[/{color}]",
+                    f"[{color}]{percentage:.1f}%[/{color}]"
+                )
+
+        # Overall score
+        if "overall" in avg_scores:
+            overall = avg_scores["overall"]
+            percentage = (overall / 5.0) * 100
+            color = "red" if overall < 3 else "yellow" if overall < 4 else "green"
+            table.add_row(
+                "[bold]Overall[/bold]",
+                f"[bold {color}]{overall:.2f}[/bold {color}]",
+                f"[bold {color}]{percentage:.1f}%[/bold {color}]"
+            )
+
+        console.print(table)
+
+        # Show pass rate breakdown
+        if "pass_rate" in summary:
+            pass_rate = summary["pass_rate"]
+            console.print(f"\n  [green]High Quality (≥4.0): {pass_rate.get('high_quality', 0)}[/green]")
+            console.print(f"  [yellow]Acceptable (3.0-3.9): {pass_rate.get('acceptable', 0)}[/yellow]")
+            console.print(f"  [red]Poor (<3.0): {pass_rate.get('poor', 0)}[/red]")
+
+        console.print()
 
     def _build_evaluation_prompt(self, user_input: str, response: str) -> str:
         """Build the evaluation prompt for the LLM"""
@@ -212,6 +279,9 @@ Respond with ONLY valid JSON (no markdown, no extra text):
                     counts[int(score)] += 1
             return counts
 
+        # Calculate average percentage
+        avg_percentage = self._calculate_average_percentage(valid_results)
+
         return {
             "evaluator": self.name,
             "model": self.model,
@@ -219,6 +289,7 @@ Respond with ONLY valid JSON (no markdown, no extra text):
             "valid_evaluations": len(valid_results),
             "failed_evaluations": total - len(valid_results),
             "summary": {
+                "average_percentage": avg_percentage,
                 "average_scores": {
                     "relevance": round(avg_relevance, 2),
                     "educational": round(avg_educational, 2),
