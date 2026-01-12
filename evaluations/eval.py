@@ -21,8 +21,12 @@ import requests
 from rich.console import Console
 from rich.table import Table
 from rich.progress import track
+from dotenv import load_dotenv
 
-from evaluators import LanguageDetector, ConversationFlowEvaluator
+from evaluators import LanguageDetector, BasicResponseValidator, GroqLLMJudgeEvaluator
+
+# Load environment variables from .env file
+load_dotenv()
 
 console = Console()
 
@@ -30,7 +34,7 @@ console = Console()
 class EvaluationRunner:
     """Main evaluation runner"""
 
-    def __init__(self, backend_url: str = "http://localhost:8000"):
+    def __init__(self, backend_url: str = "http://localhost:8000", use_llm_judge: bool = True):
         self.backend_url = backend_url.rstrip("/")
         self.test_cases_path = Path(__file__).parent / "test_cases" / "test_inputs.json"
         self.results_dir = Path(__file__).parent / "results"
@@ -39,8 +43,21 @@ class EvaluationRunner:
         # Initialize evaluators
         self.evaluators = [
             LanguageDetector(),
-            ConversationFlowEvaluator(min_length=10)
+            BasicResponseValidator(min_length=10)
         ]
+
+        # Add Groq LLM judge evaluator (enabled by default)
+        if use_llm_judge:
+            try:
+                groq_judge = GroqLLMJudgeEvaluator()
+                self.evaluators.append(groq_judge)
+                console.print("[green]✓ Groq LLM Judge evaluator enabled[/green]")
+            except ValueError as e:
+                # API key not set - show clear error
+                console.print(f"[red]✗ Groq LLM Judge disabled: {e}[/red]")
+                console.print("[yellow]  Set GROQ_API_KEY to enable (get free key at https://console.groq.com/keys)[/yellow]")
+            except ImportError as e:
+                console.print(f"[red]✗ Groq LLM Judge disabled: {e}[/red]")
 
     def check_backend_health(self) -> bool:
         """Check if the backend is running and healthy"""
@@ -132,32 +149,113 @@ class EvaluationRunner:
 
         return evaluation_results
 
-    def save_results(self, responses: List[Dict], evaluation_results: List[Dict]) -> Path:
+    def save_raw_responses(self, responses: List[Dict], timestamp: str = None) -> Path:
         """
-        Save evaluation results to JSON file
+        Save raw model responses to JSON file (separate from evaluations)
 
         Args:
             responses: Raw responses from model
-            evaluation_results: Results from evaluators
+            timestamp: Optional timestamp string (generated if not provided)
 
         Returns:
-            Path to saved results file
+            Path to saved raw responses file
         """
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        results_file = self.results_dir / f"{timestamp}_evaluation.json"
+        if timestamp is None:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        raw_file = self.results_dir / f"{timestamp}_raw_responses.json"
 
         output = {
             "timestamp": datetime.now().isoformat(),
             "backend_url": self.backend_url,
             "total_test_cases": len(responses),
-            "evaluations": evaluation_results,
-            "raw_responses": responses
+            "responses": responses
         }
 
-        with open(results_file, "w", encoding="utf-8") as f:
+        with open(raw_file, "w", encoding="utf-8") as f:
             json.dump(output, f, indent=2, ensure_ascii=False)
 
-        return results_file
+        return raw_file
+
+    def save_evaluation_results(self, evaluation_results: List[Dict], total_test_cases: int, timestamp: str = None, raw_file: str = None) -> Path:
+        """
+        Save evaluation results to JSON file (separate from raw responses)
+
+        Args:
+            evaluation_results: Results from evaluators
+            total_test_cases: Number of test cases evaluated
+            timestamp: Optional timestamp string (generated if not provided)
+            raw_file: Optional path to raw responses file that was evaluated
+
+        Returns:
+            Path to saved evaluation results file
+        """
+        if timestamp is None:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        eval_file = self.results_dir / f"{timestamp}_evaluation.json"
+
+        output = {
+            "timestamp": datetime.now().isoformat(),
+            "total_test_cases": total_test_cases,
+            "raw_responses_file": str(raw_file) if raw_file else None,
+            "evaluations": evaluation_results
+        }
+
+        with open(eval_file, "w", encoding="utf-8") as f:
+            json.dump(output, f, indent=2, ensure_ascii=False)
+
+        return eval_file
+
+    def load_raw_responses(self, raw_file: Path) -> List[Dict]:
+        """
+        Load raw responses from a previously saved file
+
+        Args:
+            raw_file: Path to raw responses JSON file
+
+        Returns:
+            List of response dicts
+        """
+        if not raw_file.exists():
+            console.print(f"[red]Error: Raw responses file not found: {raw_file}[/red]")
+            sys.exit(1)
+
+        with open(raw_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        return data.get("responses", [])
+
+    def display_saved_evaluation(self, eval_file_path: str):
+        """
+        Display results from a previously saved evaluation file
+
+        Args:
+            eval_file_path: Path to evaluation results JSON file
+        """
+        eval_file = Path(eval_file_path)
+
+        if not eval_file.exists():
+            console.print(f"[red]Error: Evaluation file not found: {eval_file}[/red]")
+            sys.exit(1)
+
+        console.print("[bold green]Displaying Saved Evaluation Results[/bold green]\n")
+        console.print(f"[cyan]File: {eval_file}[/cyan]\n")
+
+        # Load evaluation data
+        with open(eval_file, "r", encoding="utf-8") as f:
+            data = json.load(f)
+
+        # Display metadata
+        console.print(f"[blue]Timestamp: {data.get('timestamp', 'N/A')}[/blue]")
+        console.print(f"[blue]Test Cases: {data.get('total_test_cases', 0)}[/blue]")
+        if data.get('raw_responses_file'):
+            console.print(f"[blue]Raw Responses: {data['raw_responses_file']}[/blue]")
+        console.print()
+
+        # Display evaluation results
+        evaluation_results = data.get("evaluations", [])
+        self.print_summary(evaluation_results)
 
     def print_summary(self, evaluation_results: List[Dict]):
         """Print evaluation summary to console"""
@@ -188,7 +286,7 @@ class EvaluationRunner:
                         )
 
             elif "continues_conversation" in summary:
-                # Conversation flow results
+                # Basic response validator results
                 for metric in ["continues_conversation", "fails_to_continue"]:
                     if metric in summary:
                         data = summary[metric]
@@ -209,11 +307,59 @@ class EvaluationRunner:
                 if "average_response_length" in summary:
                     console.print(f"\n  [blue]Average Response Length: {summary['average_response_length']:.1f} chars[/blue]")
 
+            elif "average_scores" in summary:
+                # LLM judge results - create new table with different structure
+                avg_scores = summary["average_scores"]
+
+                # Create a new table specifically for LLM judge scores
+                llm_table = Table(show_header=True, header_style="bold magenta")
+                llm_table.add_column("Dimension", style="cyan")
+                llm_table.add_column("Score (1-5)", justify="right")
+
+                for dimension in ["relevance", "educational", "language", "engagement"]:
+                    if dimension in avg_scores:
+                        score = avg_scores[dimension]
+                        # Color code: red < 3, yellow 3-3.9, green >= 4
+                        color = "red" if score < 3 else "yellow" if score < 4 else "green"
+                        llm_table.add_row(
+                            dimension.capitalize(),
+                            f"[{color}]{score:.2f}[/{color}]"
+                        )
+
+                # Overall score
+                if "overall" in avg_scores:
+                    overall = avg_scores["overall"]
+                    color = "red" if overall < 3 else "yellow" if overall < 4 else "green"
+                    llm_table.add_row(
+                        "[bold]Overall[/bold]",
+                        f"[bold {color}]{overall:.2f}[/bold {color}]"
+                    )
+
+                console.print(llm_table)
+
+                # Show pass rate
+                if "pass_rate" in summary:
+                    pass_rate = summary["pass_rate"]
+                    console.print(f"\n  [green]High Quality (≥4.0): {pass_rate.get('high_quality', 0)}[/green]")
+                    console.print(f"  [yellow]Acceptable (3.0-3.9): {pass_rate.get('acceptable', 0)}[/yellow]")
+                    console.print(f"  [red]Poor (<3.0): {pass_rate.get('poor', 0)}[/red]")
+
+                console.print()
+                continue
+
+            # Check for errors (e.g., if LLM judge failed)
+            if "error" in summary:
+                console.print(f"[red]✗ Error: {summary['error']}[/red]")
+                if "failed_count" in summary:
+                    console.print(f"[yellow]  Failed evaluations: {summary['failed_count']}/{eval_result.get('total_responses', 0)}[/yellow]")
+                console.print()
+                continue
+
             console.print(table)
             console.print()
 
     def run(self):
-        """Run the full evaluation pipeline"""
+        """Run the full evaluation pipeline: generate responses + evaluate"""
         console.print("[bold green]Dutch Language Chatbot - Model Evaluation[/bold green]\n")
 
         # Step 1: Check backend health
@@ -232,18 +378,59 @@ class EvaluationRunner:
         responses = self.generate_responses(test_cases)
         console.print(f"[green]✓ Generated {len(responses)} responses[/green]")
 
-        # Step 4: Run evaluators
+        # Generate timestamp for this run
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+
+        # Step 4: Save raw responses
+        raw_file = self.save_raw_responses(responses, timestamp)
+        console.print(f"[green]✓ Raw responses saved to: {raw_file}[/green]")
+
+        # Step 5: Run evaluators
         evaluation_results = self.run_evaluators(responses)
         console.print(f"[green]✓ Completed evaluations[/green]")
 
-        # Step 5: Save results
-        results_file = self.save_results(responses, evaluation_results)
-        console.print(f"[green]✓ Results saved to: {results_file}[/green]")
+        # Step 6: Save evaluation results
+        eval_file = self.save_evaluation_results(
+            evaluation_results,
+            len(responses),
+            timestamp,
+            raw_file
+        )
+        console.print(f"[green]✓ Evaluation results saved to: {eval_file}[/green]")
 
-        # Step 6: Print summary
+        # Step 7: Print summary
         self.print_summary(evaluation_results)
 
         console.print("[bold green]Evaluation complete![/bold green]\n")
+
+    def run_from_raw(self, raw_file_path: str):
+        """Run evaluators on previously saved raw responses"""
+        console.print("[bold green]Dutch Language Chatbot - Re-evaluation from Raw Responses[/bold green]\n")
+
+        # Step 1: Load raw responses
+        raw_file = Path(raw_file_path)
+        console.print(f"[cyan]Loading raw responses from: {raw_file}[/cyan]")
+        responses = self.load_raw_responses(raw_file)
+        console.print(f"[green]✓ Loaded {len(responses)} raw responses[/green]")
+
+        # Step 2: Run evaluators
+        evaluation_results = self.run_evaluators(responses)
+        console.print(f"[green]✓ Completed evaluations[/green]")
+
+        # Step 3: Save evaluation results
+        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+        eval_file = self.save_evaluation_results(
+            evaluation_results,
+            len(responses),
+            timestamp,
+            raw_file
+        )
+        console.print(f"[green]✓ Evaluation results saved to: {eval_file}[/green]")
+
+        # Step 4: Print summary
+        self.print_summary(evaluation_results)
+
+        console.print("[bold green]Re-evaluation complete![/bold green]\n")
 
 
 def main():
@@ -255,11 +442,38 @@ def main():
         default="http://localhost:8000",
         help="URL of the backend API (default: http://localhost:8000)"
     )
+    parser.add_argument(
+        "--raw-results",
+        type=str,
+        help="Path to raw results file to re-evaluate (skips model generation)"
+    )
+    parser.add_argument(
+        "--show-results",
+        type=str,
+        help="Path to evaluation results file to display (just shows summary, no evaluation)"
+    )
+    parser.add_argument(
+        "--no-llm-judge",
+        action="store_true",
+        help="Disable Groq LLM judge evaluator (enabled by default)"
+    )
 
     args = parser.parse_args()
 
-    runner = EvaluationRunner(backend_url=args.backend_url)
-    runner.run()
+    runner = EvaluationRunner(
+        backend_url=args.backend_url,
+        use_llm_judge=not args.no_llm_judge  # Enabled by default, disabled if flag present
+    )
+
+    # If show-results is provided, just display the saved evaluation
+    if args.show_results:
+        runner.display_saved_evaluation(args.show_results)
+    # If raw results file is provided, run in re-evaluation mode
+    elif args.raw_results:
+        runner.run_from_raw(args.raw_results)
+    else:
+        # Otherwise, run full pipeline (generate + evaluate)
+        runner.run()
 
 
 if __name__ == "__main__":

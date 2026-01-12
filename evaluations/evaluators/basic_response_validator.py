@@ -1,26 +1,33 @@
-"""Conversation flow evaluator for model responses"""
+"""Basic response validator for model responses"""
 
 from typing import Dict, List
 import re
 
 
-class ConversationFlowEvaluator:
-    """Evaluator to check if model continues the conversation properly"""
+class BasicResponseValidator:
+    """
+    Evaluator that performs basic validation on model responses.
+
+    Checks:
+    - Response is not empty
+    - Response doesn't contain error keywords
+    - Response meets minimum length requirement
+    """
 
     def __init__(self, min_length: int = 10):
-        self.name = "conversation_flow"
+        self.name = "basic_response_validator"
         self.min_length = min_length
 
     def evaluate_single(self, response: str, user_input: str = "") -> Dict:
         """
-        Evaluate if a single response continues the conversation
+        Validate a single response using basic checks
 
         Args:
             response: The model's response text
             user_input: The original user input (optional, for context)
 
         Returns:
-            Dict with conversation flow metrics
+            Dict with validation metrics
         """
         if not response:
             return {
@@ -79,13 +86,13 @@ class ConversationFlowEvaluator:
 
     def evaluate_batch(self, responses: List[Dict]) -> Dict:
         """
-        Evaluate conversation flow across all responses
+        Validate all responses using basic checks
 
         Args:
             responses: List of response dicts with 'response' and 'input' fields
 
         Returns:
-            Dict with aggregate metrics
+            Dict with aggregate validation metrics
         """
         results = []
         for item in responses:
