@@ -71,7 +71,7 @@ async def load_model():
 
     model = pipeline(
         "text2text-generation",
-        model="google/flan-t5-base",
+        model="google/mt5-large",  # Multilingual T5, better for Dutch
         device=device
     )
 
