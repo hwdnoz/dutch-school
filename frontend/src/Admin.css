@@ -1,0 +1,159 @@
+.admin-container {
+  max-width: 800px;
+  margin: 0 auto;
+  padding: 20px;
+  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+}
+
+.admin-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid #e0e0e0;
+}
+
+.admin-header h1 {
+  margin: 0;
+  color: #333;
+}
+
+.back-link {
+  padding: 10px 20px;
+  background-color: #4a90e2;
+  color: white;
+  text-decoration: none;
+  border-radius: 5px;
+  transition: background-color 0.3s;
+}
+
+.back-link:hover {
+  background-color: #357abd;
+}
+
+.status-message {
+  padding: 12px 20px;
+  border-radius: 5px;
+  margin-bottom: 20px;
+  font-size: 0.9em;
+}
+
+.status-message.success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.status-message.error {
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.admin-content {
+  display: flex;
+  flex-direction: column;
+  gap: 30px;
+}
+
+.section {
+  background-color: white;
+  padding: 25px;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+}
+
+.section h2 {
+  margin-top: 0;
+  color: #333;
+  font-size: 1.5em;
+}
+
+.section h3 {
+  color: #555;
+  font-size: 1.2em;
+}
+
+.section p {
+  color: #666;
+  line-height: 1.6;
+}
+
+.model-selector {
+  margin: 20px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.model-selector label {
+  font-weight: 600;
+  color: #333;
+}
+
+.model-selector select {
+  padding: 12px;
+  font-size: 1em;
+  border: 2px solid #ddd;
+  border-radius: 5px;
+  background-color: white;
+  cursor: pointer;
+  transition: border-color 0.3s;
+}
+
+.model-selector select:hover:not(:disabled) {
+  border-color: #4a90e2;
+}
+
+.model-selector select:disabled {
+  background-color: #f5f5f5;
+  cursor: not-allowed;
+}
+
+.loading-indicator {
+  padding: 10px;
+  color: #4a90e2;
+  font-style: italic;
+}
+
+.message {
+  padding: 12px 20px;
+  border-radius: 5px;
+  margin-top: 15px;
+}
+
+.message.success {
+  background-color: #d4edda;
+  color: #155724;
+  border: 1px solid #c3e6cb;
+}
+
+.message.error {
+  background-color: #f8d7da;
+  color: #721c24;
+  border: 1px solid #f5c6cb;
+}
+
+.section.info {
+  background-color: #f8f9fa;
+}
+
+.section.info ul {
+  list-style: none;
+  padding: 0;
+}
+
+.section.info li {
+  padding: 10px 0;
+  border-bottom: 1px solid #e0e0e0;
+}
+
+.section.info li:last-child {
+  border-bottom: none;
+}
+
+.section.info strong {
+  color: #4a90e2;
+  font-family: 'Courier New', monospace;
+}

@@ -18,8 +18,9 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Global variable to hold the model
+# Global variables
 model = None
+current_model_name = "google/flan-t5-base"
 
 # Prompt template
 PROMPT_PATH = Path(__file__).resolve().parent / "prompt.txt"
@@ -30,11 +31,17 @@ LOGS_DIR = Path("logs")
 LOGS_DIR.mkdir(exist_ok=True)
 LOG_FILE = LOGS_DIR / "conversations.jsonl"
 
+# Available models
+AVAILABLE_MODELS = ["google/flan-t5-base", "yhavinga/t5-base-dutch"]
+
 class ChatRequest(BaseModel):
     message: str
 
 class ChatResponse(BaseModel):
     response: str
+
+class ModelConfig(BaseModel):
+    model: str
 
 def log_conversation(user_input: str, model_response: str, prompt: str = None):
     """Log user input and model response to JSONL file"""
@@ -55,27 +62,27 @@ def log_conversation(user_input: str, model_response: str, prompt: str = None):
     print(f"MODEL RESPONSE: {model_response}")
     print(f"{'='*80}\n")
 
-@app.on_event("startup")
-async def load_model():
-    """Load the Hugging Face model on startup"""
-    global model
-    print("Loading model... This may take a few minutes on first run.")
+def load_model(model_name):
+    """Load the specified model"""
+    global model, current_model_name
 
-    # Use a multilingual model that supports Dutch
-    # You can try different models based on performance:
-    # - "google/flan-t5-base" - Good instruction following
-    # - "facebook/mbart-large-50-many-to-many-mmt" - Good for multilingual
-    # - "Helsinki-NLP/opus-mt-en-nl" - Translation focused
+    print(f"Loading model: {model_name}... This may take a few minutes on first run.")
 
     device = 0 if torch.cuda.is_available() else -1  # Use GPU if available
 
     model = pipeline(
         "text2text-generation",
-        model="google/mt5-large",  # Multilingual T5, better for Dutch
+        model=model_name,
         device=device
     )
 
-    print(f"Model loaded successfully! Using device: {'GPU' if device == 0 else 'CPU'}")
+    current_model_name = model_name
+    print(f"Model '{model_name}' loaded successfully! Using device: {'GPU' if device == 0 else 'CPU'}")
+
+@app.on_event("startup")
+async def startup():
+    """Load the Hugging Face model on startup"""
+    load_model(current_model_name)
     print(f"Conversation logs will be saved to: {LOG_FILE.absolute()}")
 
 @app.get("/")
@@ -103,6 +110,33 @@ async def get_logs(limit: int = 50):
     logs = [json.loads(line) for line in recent_lines]
 
     return {"logs": logs, "total": len(logs)}
+
+@app.get("/model")
+async def get_model():
+    """Get current model configuration"""
+    return {
+        "current_model": current_model_name,
+        "available_models": AVAILABLE_MODELS
+    }
+
+@app.post("/model")
+async def set_model(model_config: ModelConfig):
+    """Set the model to use for chat"""
+    if model_config.model not in AVAILABLE_MODELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid model. Must be one of: {', '.join(AVAILABLE_MODELS)}"
+        )
+
+    # Reload the model
+    try:
+        load_model(model_config.model)
+        return {
+            "message": "Model updated successfully",
+            "model": current_model_name
+        }
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=f"Error loading model: {str(e)}")
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat(request: ChatRequest):

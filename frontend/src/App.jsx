@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react'
+import { Link } from 'react-router-dom'
 import './App.css'
 
 const API_URL = 'http://localhost:8000'
@@ -81,8 +82,22 @@ function App() {
   return (
     <div className="chat-container">
       <div className="chat-header">
-        <h1>🇳🇱 Nederlandse Chatbot</h1>
-        <p>Oefen je Nederlands - Ik corrigeer je fouten! (AI backend op je computer)</p>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', width: '100%' }}>
+          <div>
+            <h1>🇳🇱 Nederlandse Chatbot</h1>
+            <p>Oefen je Nederlands - Ik corrigeer je fouten! (AI backend op je computer)</p>
+          </div>
+          <Link to="/admin" style={{
+            padding: '10px 20px',
+            backgroundColor: '#4a90e2',
+            color: 'white',
+            textDecoration: 'none',
+            borderRadius: '5px',
+            fontSize: '0.9em'
+          }}>
+            Admin
+          </Link>
+        </div>
         {backendStatus === 'disconnected' && (
           <div style={{ color: '#ff6b6b', fontSize: '0.85em', marginTop: '5px' }}>
             ⚠️ Backend niet verbonden. Start de Python server in /backend
