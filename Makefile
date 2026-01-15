@@ -1,4 +1,4 @@
-.PHONY: help install-backend install-frontend install-eval install dev backend frontend eval clean
+.PHONY: help install-backend install-frontend install-eval install dev backend frontend eval ollama clean
 
 help:
 	@echo "Dutch Language Learning - Makefile Commands"
@@ -13,6 +13,9 @@ help:
 	@echo "  make dev              - Start both backend and frontend (recommended)"
 	@echo "  make backend          - Start backend server only"
 	@echo "  make frontend         - Start frontend dev server only"
+	@echo ""
+	@echo "Services:"
+	@echo "  make ollama           - Start ollama service"
 	@echo ""
 	@echo "Testing:"
 	@echo "  make eval             - Run model evaluation tests (backend must be running)"
@@ -79,6 +82,10 @@ eval:
 		exit 1; \
 	fi
 	@cd evaluations && . venv/bin/activate && python eval.py
+
+ollama:
+	@echo "Starting ollama service..."
+	@ollama serve
 
 clean:
 	@echo "Cleaning up..."
