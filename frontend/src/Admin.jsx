@@ -10,10 +10,14 @@ function Admin() {
   const [loading, setLoading] = useState(false)
   const [message, setMessage] = useState('')
   const [backendStatus, setBackendStatus] = useState('checking')
+  const [evaluating, setEvaluating] = useState(false)
+  const [evaluations, setEvaluations] = useState([])
+  const [evaluationMessage, setEvaluationMessage] = useState('')
 
   useEffect(() => {
     fetchModelConfig()
     checkBackendHealth()
+    fetchEvaluations()
   }, [])
 
   const checkBackendHealth = async () => {
@@ -40,6 +44,18 @@ function Admin() {
     } catch (error) {
       console.error('Error fetching model config:', error)
       setMessage('Error loading model configuration')
+    }
+  }
+
+  const fetchEvaluations = async () => {
+    try {
+      const response = await fetch(`${API_URL}/evaluations`)
+      if (response.ok) {
+        const data = await response.json()
+        setEvaluations(data.evaluations)
+      }
+    } catch (error) {
+      console.error('Error fetching evaluations:', error)
     }
   }
 
@@ -71,6 +87,58 @@ function Admin() {
     } finally {
       setLoading(false)
     }
+  }
+
+  const handleEvaluate = async () => {
+    setEvaluating(true)
+    setEvaluationMessage('Running evaluation... This may take a few minutes.')
+
+    try {
+      const response = await fetch(`${API_URL}/evaluate`, {
+        method: 'POST',
+      })
+
+      if (response.ok) {
+        setEvaluationMessage('Evaluation started. Results will appear below when complete.')
+
+        // Poll for new evaluations every 5 seconds
+        const pollInterval = setInterval(async () => {
+          await fetchEvaluations()
+        }, 5000)
+
+        // Stop polling after 5 minutes
+        setTimeout(() => {
+          clearInterval(pollInterval)
+          setEvaluating(false)
+          fetchEvaluations()
+        }, 300000)
+      } else {
+        const error = await response.json()
+        setEvaluationMessage(`Error: ${error.detail}`)
+        setEvaluating(false)
+      }
+    } catch (error) {
+      console.error('Error running evaluation:', error)
+      setEvaluationMessage('Error running evaluation. Make sure the backend is running.')
+      setEvaluating(false)
+    }
+  }
+
+  const getScoreSummary = (evaluationResults) => {
+    const scores = {}
+    evaluationResults.forEach(result => {
+      const evaluatorName = result.evaluator.replace(/_/g, ' ').replace(/\b\w/g, l => l.toUpperCase())
+      const avgPct = result.summary?.average_percentage
+      if (avgPct !== undefined) {
+        scores[evaluatorName] = avgPct
+      }
+    })
+    return scores
+  }
+
+  const formatDate = (isoString) => {
+    const date = new Date(isoString)
+    return date.toLocaleString()
   }
 
   return (
@@ -132,6 +200,66 @@ function Admin() {
               <strong>yhavinga/t5-base-dutch</strong> - T5 base model specifically trained on Dutch text
             </li>
           </ul>
+        </div>
+
+        <div className="section">
+          <h2>Model Evaluation</h2>
+          <p>Run evaluations to test model performance on Dutch language tasks:</p>
+
+          <button
+            className="evaluate-button"
+            onClick={handleEvaluate}
+            disabled={evaluating || backendStatus === 'disconnected'}
+          >
+            {evaluating ? 'Evaluating...' : 'Run Evaluation'}
+          </button>
+
+          {evaluationMessage && (
+            <div className={`message ${evaluationMessage.includes('Error') ? 'error' : 'info'}`}>
+              {evaluationMessage}
+            </div>
+          )}
+        </div>
+
+        <div className="section">
+          <h2>Past Evaluations</h2>
+          {evaluations.length === 0 ? (
+            <p className="no-data">No evaluations yet. Run your first evaluation above!</p>
+          ) : (
+            <div className="evaluations-list">
+              {evaluations.map((evaluation) => {
+                const scores = getScoreSummary(evaluation.evaluation_results)
+                return (
+                  <div key={evaluation.id} className="evaluation-card">
+                    <div className="evaluation-header">
+                      <h3>{evaluation.model_name}</h3>
+                      <span className="evaluation-date">{formatDate(evaluation.created_at)}</span>
+                    </div>
+                    <div className="evaluation-info">
+                      <p><strong>Test Cases:</strong> {evaluation.total_test_cases}</p>
+                    </div>
+                    <div className="evaluation-scores">
+                      <h4>Scores:</h4>
+                      {Object.entries(scores).map(([evaluator, score]) => (
+                        <div key={evaluator} className="score-item">
+                          <span className="score-label">{evaluator}:</span>
+                          <span className={`score-value ${score >= 80 ? 'good' : score >= 50 ? 'medium' : 'poor'}`}>
+                            {score.toFixed(1)}%
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                    <details className="evaluation-details">
+                      <summary>View Raw Results</summary>
+                      <pre className="raw-results">
+                        {JSON.stringify(evaluation.evaluation_results, null, 2)}
+                      </pre>
+                    </details>
+                  </div>
+                )
+              })}
+            </div>
+          )}
         </div>
       </div>
     </div>
